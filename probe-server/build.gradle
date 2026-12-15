@@ -1,0 +1,26 @@
+// SONDA TEMPORAL (Etapa 0): servidor RFCOMM mínimo para el Galaxy S III. No es la app final.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.zabletmist.musicbridge.probeserver'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.zabletmist.musicbridge.probe.server'
+        minSdk 18
+        targetSdk 18
+        versionCode 1
+        versionName '0.0.1-probe'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation project(':protocol')
+}

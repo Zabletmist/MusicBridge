@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.zabletmist.musicreceiver'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.zabletmist.musicreceiver'
+        minSdk 18
+        targetSdk 18      // Galaxy S III SGH-T999N: Android 4.3
+        versionCode 1
+        versionName '0.1.0-beta1'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation project(':protocol')
+}

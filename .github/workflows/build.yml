@@ -1,0 +1,63 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      # Las pruebas van primero: si fallan, no se generan APK.
+      - name: Pruebas unitarias del protocolo
+        run: gradle :protocol:test --stacktrace
+
+      - name: Compilar APK debug (apps y sondas)
+        run: >
+          gradle
+          :receiver:assembleDebug :controller:assembleDebug
+          :probe-server:assembleDebug :probe-client:assembleDebug
+          --stacktrace
+
+      - name: Publicar APK del receptor (Galaxy S III)
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicbridge-receiver-debug
+          path: receiver/build/outputs/apk/debug/*.apk
+
+      - name: Publicar APK del controlador (Moto G7 Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicbridge-controller-debug
+          path: controller/build/outputs/apk/debug/*.apk
+
+      - name: Publicar sonda del servidor (Galaxy S III)
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-server-debug
+          path: probe-server/build/outputs/apk/debug/*.apk
+
+      - name: Publicar sonda del cliente (Moto G7 Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-client-debug
+          path: probe-client/build/outputs/apk/debug/*.apk
+
+      - name: Publicar informe de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: protocol-test-report
+          path: protocol/build/reports/tests/test/

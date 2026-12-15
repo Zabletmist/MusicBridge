@@ -1,0 +1,6 @@
+// Versiones elegidas de forma conjunta (ver README, "Herramientas"):
+// AGP 8.2.2 requiere Gradle 8.2+ y JDK 17; Kotlin 1.9.22 es compatible con AGP 8.2.
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+}

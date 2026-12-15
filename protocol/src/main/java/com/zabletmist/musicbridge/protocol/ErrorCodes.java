@@ -1,0 +1,24 @@
+package com.zabletmist.musicbridge.protocol;
+
+/** Códigos de error estables. Se usan en {@link ProtocolException} y en mensajes ERROR. */
+public final class ErrorCodes {
+    private ErrorCodes() {}
+
+    // Errores de transporte / framing (la sesión debe cerrarse).
+    public static final String END_OF_STREAM = "END_OF_STREAM";     // cierre limpio entre mensajes
+    public static final String TRUNCATED = "TRUNCATED";             // EOF a mitad de un mensaje
+    public static final String INVALID_LENGTH = "INVALID_LENGTH";   // longitud <= 0
+    public static final String MESSAGE_TOO_LARGE = "MESSAGE_TOO_LARGE";
+    public static final String INVALID_UTF8 = "INVALID_UTF8";
+
+    // Errores de contenido (la sesión puede continuar si el framing sigue sincronizado).
+    public static final String MALFORMED_JSON = "MALFORMED_JSON";
+    public static final String MISSING_FIELD = "MISSING_FIELD";
+    public static final String INVALID_FIELD = "INVALID_FIELD";
+    public static final String UNSUPPORTED_VERSION = "UNSUPPORTED_VERSION";
+    public static final String UNKNOWN_TYPE = "UNKNOWN_TYPE";
+
+    // Errores de aplicación (los usarán receptor/controlador en etapas posteriores).
+    public static final String NOT_AUTHORIZED = "NOT_AUTHORIZED";
+    public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+}

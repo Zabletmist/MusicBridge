@@ -1,0 +1,27 @@
+plugins {
+    id 'java-library'
+}
+
+// Java 7 para el código compartido (el receptor corre en API 18).
+// Requiere JDK 17 como máximo en CI (JDK 20+ ya no soporta -source 7).
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_7
+    targetCompatibility = JavaVersion.VERSION_1_7
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    // Gson 2.8.9: última línea 2.8.x, compatible con Java 7 y con Android antiguo.
+    api 'com.google.code.gson:gson:2.8.9'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+test {
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat 'full'
+    }
+}
