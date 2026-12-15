@@ -46,30 +46,37 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Arriba: registro (siempre visible). Abajo: botones y lista de dispositivos, desplazable.
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(16, 16, 16, 16)
-
-        devicesBox = LinearLayout(this)
-        devicesBox.orientation = LinearLayout.VERTICAL
-        root.addView(devicesBox)
-
-        root.addView(actionButton("PING", MessageTypes.PING))
-        root.addView(actionButton("GET_STATUS", MessageTypes.GET_STATUS))
-        root.addView(actionButton("GET_DEVICE_INFO", MessageTypes.GET_DEVICE_INFO))
-        root.addView(actionButton("PLAY", MessageTypes.PLAY))
-        root.addView(actionButton("PAUSE", MessageTypes.PAUSE))
-
-        val disconnect = Button(this)
-        disconnect.text = "Desconectar"
-        disconnect.setOnClickListener { closeSocket("Desconexión manual") }
-        root.addView(disconnect)
 
         logView = TextView(this)
         logView.textSize = 12f
         scroll = ScrollView(this)
         scroll.addView(logView)
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val controls = LinearLayout(this)
+        controls.orientation = LinearLayout.VERTICAL
+        controls.addView(actionButton("PING", MessageTypes.PING))
+        controls.addView(actionButton("GET_STATUS", MessageTypes.GET_STATUS))
+        controls.addView(actionButton("GET_DEVICE_INFO", MessageTypes.GET_DEVICE_INFO))
+        controls.addView(actionButton("PLAY", MessageTypes.PLAY))
+        controls.addView(actionButton("PAUSE", MessageTypes.PAUSE))
+
+        val disconnect = Button(this)
+        disconnect.text = "Desconectar"
+        disconnect.setOnClickListener { closeSocket("Desconexión manual") }
+        controls.addView(disconnect)
+
+        devicesBox = LinearLayout(this)
+        devicesBox.orientation = LinearLayout.VERTICAL
+        controls.addView(devicesBox)
+
+        val controlsScroll = ScrollView(this)
+        controlsScroll.addView(controls)
+        root.addView(controlsScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 2f))
         setContentView(root)
 
         showBondedDevices()
@@ -98,12 +105,16 @@ class MainActivity : Activity() {
             log("Activa Bluetooth y reabre la app")
             return
         }
-        val bonded = adapter.bondedDevices.toList()
+        // Los que parecen un Galaxy S III van primero.
+        val bonded = adapter.bondedDevices.toList().sortedBy { d ->
+            val n = (d.name ?: "").lowercase(Locale.US)
+            if (n.contains("s iii") || n.contains("sgh") || n.contains("t999") || n.contains("s3")) 0 else 1
+        }
         if (bonded.isEmpty()) {
             log("No hay dispositivos emparejados. Empareja primero en Ajustes > Bluetooth.")
             return
         }
-        log("Toca el Galaxy S III para conectar:")
+        log("${bonded.size} dispositivos emparejados. Toca el Galaxy S III (lista abajo, desplázate):")
         for (d in bonded) {
             val b = Button(this)
             b.text = "${d.name ?: "(sin nombre)"}  ${d.address}"
