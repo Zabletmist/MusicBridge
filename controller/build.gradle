@@ -15,6 +15,27 @@ android {
         versionName '0.1.0-beta1'
     }
 
+    // Firma con la keystore propia (si el workflow la proporciona).
+    // Sin ella, Gradle usa la clave de depuracion por defecto.
+    def mbKeystore = System.getenv('KEYSTORE_FILE')
+    if (mbKeystore) {
+        signingConfigs {
+            mb {
+                storeFile file(mbKeystore)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+                enableV1Signing = true   // obligatorio para Android 4.3
+                enableV2Signing = true
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.mb
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

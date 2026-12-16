@@ -17,6 +17,8 @@ public final class MessageTypes {
     public static final String PONG = "PONG";
     public static final String ERROR = "ERROR";
     public static final String DISCONNECT = "DISCONNECT";
+    /** Controlador autorizado -> receptor: abre la ventana para autorizar otro teléfono. */
+    public static final String OPEN_AUTH_WINDOW = "OPEN_AUTH_WINDOW";
 
     // Consultas
     public static final String GET_DEVICE_INFO = "GET_DEVICE_INFO";
@@ -33,7 +35,7 @@ public final class MessageTypes {
     public static final String SET_VOLUME = "SET_VOLUME";
 
     private static final Set<String> KNOWN = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
-            HELLO, AUTH, AUTH_RESULT, PING, PONG, ERROR, DISCONNECT,
+            HELLO, AUTH, AUTH_RESULT, PING, PONG, ERROR, DISCONNECT, OPEN_AUTH_WINDOW,
             GET_DEVICE_INFO, GET_STATUS, GET_LIBRARY,
             PLAY, PAUSE, TOGGLE_PLAYBACK, NEXT, PREVIOUS, SEEK, SET_VOLUME)));
 

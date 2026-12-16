@@ -21,4 +21,12 @@ public final class ErrorCodes {
     // Errores de aplicación (los usarán receptor/controlador en etapas posteriores).
     public static final String NOT_AUTHORIZED = "NOT_AUTHORIZED";
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+    /** Tipo conocido del protocolo, pero esta versión de la app aún no lo implementa. */
+    public static final String NOT_IMPLEMENTED = "NOT_IMPLEMENTED";
+
+    /** true si el código indica que el flujo quedó desincronizado y hay que cerrar la sesión. */
+    public static boolean isFramingError(String code) {
+        return END_OF_STREAM.equals(code) || TRUNCATED.equals(code) || INVALID_LENGTH.equals(code)
+                || MESSAGE_TOO_LARGE.equals(code) || INVALID_UTF8.equals(code);
+    }
 }
