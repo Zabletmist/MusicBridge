@@ -20,7 +20,55 @@ public class ReceiverSessionTest {
     private AuthPolicyTest.FakeClock clock;
     private AuthPolicy auth;
 
+    /** Motor falso que registra las llamadas y puede fallar a demanda. */
+    static final class FakeEngine implements MusicEngine {
+        final StringBuilder calls = new StringBuilder();
+        String failWith = null;
+
+        private void check() throws ProtocolException {
+            if (failWith != null) {
+                throw new ProtocolException(failWith, "fallo simulado");
+            }
+        }
+
+        @Override public void play(Long trackId, Integer snapshot) throws ProtocolException {
+            check();
+            calls.append("play(").append(trackId).append(",").append(snapshot).append(");");
+        }
+        @Override public void pause() throws ProtocolException { check(); calls.append("pause;"); }
+        @Override public void togglePlayback() throws ProtocolException { check(); calls.append("toggle;"); }
+        @Override public void next() throws ProtocolException { check(); calls.append("next;"); }
+        @Override public void previous() throws ProtocolException { check(); calls.append("previous;"); }
+        @Override public int seek(int positionMs) throws ProtocolException {
+            check();
+            calls.append("seek(").append(positionMs).append(");");
+            return Math.min(positionMs, 100000);
+        }
+        @Override public JsonObject setVolume(int level) throws ProtocolException {
+            check();
+            calls.append("vol(").append(level).append(");");
+            JsonObject o = new JsonObject();
+            o.addProperty("level", Integer.valueOf(Math.min(level, 15)));
+            o.addProperty("max", Integer.valueOf(15));
+            return o;
+        }
+        @Override public JsonObject library(LibraryQuery q) throws ProtocolException {
+            check();
+            calls.append("lib(").append(q.getCursor()).append(",").append(q.getLimit()).append(");");
+            JsonObject o = new JsonObject();
+            o.addProperty("total", Integer.valueOf(0));
+            return o;
+        }
+        @Override public void fillStatus(JsonObject status) {
+            status.addProperty("playing", Boolean.FALSE);
+            status.addProperty("title", "Cancion");
+        }
+    }
+
+    private final FakeEngine engine = new FakeEngine();
+
     private final ReceiverSession.Host host = new ReceiverSession.Host() {
+        @Override public MusicEngine music() { return engine; }
         @Override public String appVersion() { return "0.1.0-test"; }
         @Override public JsonObject deviceInfo() {
             JsonObject o = new JsonObject();
@@ -29,7 +77,8 @@ public class ReceiverSessionTest {
         }
         @Override public JsonObject status() {
             JsonObject o = new JsonObject();
-            o.addProperty("playing", Boolean.FALSE);
+            o.addProperty("battery_percent", Integer.valueOf(81));
+            o.addProperty("battery_charging", Boolean.FALSE);
             return o;
         }
     };
@@ -109,6 +158,9 @@ public class ReceiverSessionTest {
         Message st = s.handle(req("s1", MessageTypes.GET_STATUS));
         assertEquals(MessageTypes.GET_STATUS, st.getType());
         assertFalse(st.getPayload().get("playing").getAsBoolean());
+        assertEquals("Cancion", st.getPayload().get("title").getAsString());
+        assertEquals(81, st.getPayload().get("battery_percent").getAsInt());
+        assertFalse(st.getPayload().get("battery_charging").getAsBoolean());
         assertTrue(st.getPayload().get("enrolled").getAsBoolean());
 
         Message di = s.handle(req("d1", MessageTypes.GET_DEVICE_INFO));
@@ -145,11 +197,110 @@ public class ReceiverSessionTest {
     }
 
     @Test
-    public void unknownAndNotYetImplementedTypesAfterAuth() {
+    public void unknownTypesAndResponseTypesAreRejectedAfterAuth() {
         ReceiverSession s = enrolledSession();
-        assertError(s.handle(req("n", MessageTypes.PLAY)), "n", ErrorCodes.NOT_IMPLEMENTED);
         assertError(s.handle(req("u", "QUE_ES_ESTO")), "u", ErrorCodes.UNKNOWN_TYPE);
+        assertError(s.handle(req("v", MessageTypes.PONG)), "v", ErrorCodes.UNKNOWN_TYPE);
         assertFalse(s.isCloseRequested());
+    }
+
+    // --- comandos musicales ---
+
+    private static JsonObject num(String field, long value) {
+        JsonObject p = new JsonObject();
+        p.addProperty(field, Long.valueOf(value));
+        return p;
+    }
+
+    @Test
+    public void simpleMusicCommandsAreDelegated() {
+        ReceiverSession s = enrolledSession();
+        String[] types = { MessageTypes.PAUSE, MessageTypes.TOGGLE_PLAYBACK,
+                MessageTypes.NEXT, MessageTypes.PREVIOUS };
+        for (String t : types) {
+            Message r = s.handle(req("m", t));
+            assertEquals(t, r.getType());
+            assertFalse(r.isError());
+        }
+        assertEquals("pause;toggle;next;previous;", engine.calls.toString());
+    }
+
+    @Test
+    public void playWithoutPayloadResumesAndWithTrackIdSelects() {
+        ReceiverSession s = enrolledSession();
+        assertFalse(s.handle(req("p0", MessageTypes.PLAY)).isError());
+        JsonObject p = num("track_id", 42L);
+        p.addProperty("snapshot", Integer.valueOf(-7));
+        assertFalse(s.handle(Message.request("p1", MessageTypes.PLAY, p)).isError());
+        assertEquals("play(null,null);play(42,-7);", engine.calls.toString());
+    }
+
+    @Test
+    public void playValidatesFields() {
+        ReceiverSession s = enrolledSession();
+        JsonObject neg = num("track_id", -1L);
+        assertError(s.handle(Message.request("a", MessageTypes.PLAY, neg)), "a", ErrorCodes.INVALID_FIELD);
+        JsonObject str = new JsonObject();
+        str.addProperty("track_id", "12");
+        assertError(s.handle(Message.request("b", MessageTypes.PLAY, str)), "b", ErrorCodes.INVALID_FIELD);
+        JsonObject frac = new JsonObject();
+        frac.addProperty("track_id", Double.valueOf(1.5));
+        assertError(s.handle(Message.request("c", MessageTypes.PLAY, frac)), "c", ErrorCodes.INVALID_FIELD);
+        JsonObject badSnap = new JsonObject();
+        badSnap.addProperty("snapshot", "x");
+        assertError(s.handle(Message.request("d", MessageTypes.PLAY, badSnap)), "d", ErrorCodes.INVALID_FIELD);
+        assertEquals("", engine.calls.toString());
+    }
+
+    @Test
+    public void seekAndVolumeValidateAndReturnAppliedValues() {
+        ReceiverSession s = enrolledSession();
+        Message seek = s.handle(Message.request("s", MessageTypes.SEEK, num("position_ms", 500000L)));
+        assertEquals(100000, seek.getPayload().get("position_ms").getAsInt());
+        Message vol = s.handle(Message.request("v", MessageTypes.SET_VOLUME, num("level", 99)));
+        assertEquals(15, vol.getPayload().get("level").getAsInt());
+        assertEquals(15, vol.getPayload().get("max").getAsInt());
+
+        assertError(s.handle(req("x1", MessageTypes.SEEK)), "x1", ErrorCodes.MISSING_FIELD);
+        assertError(s.handle(Message.request("x2", MessageTypes.SEEK, num("position_ms", -5))), "x2",
+                ErrorCodes.INVALID_FIELD);
+        assertError(s.handle(req("x3", MessageTypes.SET_VOLUME)), "x3", ErrorCodes.MISSING_FIELD);
+        assertError(s.handle(Message.request("x4", MessageTypes.SET_VOLUME, num("level", 1L << 40))), "x4",
+                ErrorCodes.INVALID_FIELD);
+    }
+
+    @Test
+    public void getLibraryParsesQueryAndClampsLimit() {
+        ReceiverSession s = enrolledSession();
+        JsonObject q = new JsonObject();
+        q.addProperty("cursor", "10");
+        q.addProperty("limit", Integer.valueOf(500));
+        assertFalse(s.handle(Message.request("l", MessageTypes.GET_LIBRARY, q)).isError());
+        assertEquals("lib(10,50);", engine.calls.toString());
+        JsonObject bad = new JsonObject();
+        bad.addProperty("limit", Integer.valueOf(0));
+        assertError(s.handle(Message.request("l2", MessageTypes.GET_LIBRARY, bad)), "l2",
+                ErrorCodes.INVALID_FIELD);
+    }
+
+    @Test
+    public void engineErrorsBecomeErrorMessagesWithTheSameCode() {
+        ReceiverSession s = enrolledSession();
+        String[] codes = { ErrorCodes.NO_TRACKS, ErrorCodes.TRACK_NOT_FOUND, ErrorCodes.STALE_LIBRARY,
+                ErrorCodes.NOTHING_LOADED, ErrorCodes.PLAYBACK_ERROR };
+        for (String c : codes) {
+            engine.failWith = c;
+            assertError(s.handle(req("e", MessageTypes.NEXT)), "e", c);
+        }
+        assertFalse("un error del motor no cierra la sesión", s.isCloseRequested());
+    }
+
+    @Test
+    public void musicCommandsAreBlockedBeforeAuth() {
+        ReceiverSession s = session(MOTO, true);
+        assertError(s.handle(req("x", MessageTypes.PLAY)), "x", ErrorCodes.NOT_AUTHORIZED);
+        assertError(s.handle(req("y", MessageTypes.GET_LIBRARY)), "y", ErrorCodes.NOT_AUTHORIZED);
+        assertEquals("", engine.calls.toString());
     }
 
     @Test

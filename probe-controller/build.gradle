@@ -1,0 +1,31 @@
+// SONDA TEMPORAL (Etapa 3): cliente con AUTH para probar el receptor desde el Moto G7 Play.
+// No es la app final (esa es :controller, etapa 4).
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.zabletmist.musicbridge.probecontroller'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.zabletmist.musicbridge.probe.controller'
+        minSdk 29
+        targetSdk 29
+        versionCode 1
+        versionName '0.0.2-probe'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+dependencies {
+    implementation project(':protocol')
+}

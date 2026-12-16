@@ -21,8 +21,11 @@ public final class ReceiverSession {
         /** Respuesta de GET_DEVICE_INFO (modelo, Android, ABI...). */
         JsonObject deviceInfo();
 
-        /** Campos propios del estado del servicio (se añaden a los de la sesión). */
+        /** Campos propios del estado del servicio (batería, wake lock...). */
         JsonObject status();
+
+        /** Motor musical. */
+        MusicEngine music();
     }
 
     private final AuthPolicy auth;
@@ -102,6 +105,7 @@ public final class ReceiverSession {
         }
         if (MessageTypes.GET_STATUS.equals(type)) {
             JsonObject p = host.status();
+            host.music().fillStatus(p);
             p.addProperty("enrolled", Boolean.valueOf(auth.isEnrolled()));
             p.addProperty("auth_window_open", Boolean.valueOf(auth.isWindowOpen()));
             return Message.success(req, p);
@@ -113,11 +117,14 @@ public final class ReceiverSession {
             closeRequested = true;
             return Message.success(req, new JsonObject());
         }
-        if (MessageTypes.isKnown(type)) {
-            return Message.error(req.getRequestId(), ErrorCodes.NOT_IMPLEMENTED,
-                    "Aún no implementado: " + type);
+        if (isMusicCommand(type)) {
+            try {
+                return music(req);
+            } catch (ProtocolException e) {
+                return Message.error(req.getRequestId(), e.getCode(), e.getMessage());
+            }
         }
-        return Message.error(req.getRequestId(), ErrorCodes.UNKNOWN_TYPE, "Tipo desconocido: " + type);
+        return Message.error(req.getRequestId(), ErrorCodes.UNKNOWN_TYPE, "Tipo desconocido o no válido como petición: " + type);
     }
 
     private Message hello(Message req) {
@@ -179,6 +186,80 @@ public final class ReceiverSession {
         JsonObject p = new JsonObject();
         p.addProperty("expires_in_ms", Long.valueOf(auth.windowRemainingMs()));
         return Message.success(req, p);
+    }
+
+    private static boolean isMusicCommand(String type) {
+        return MessageTypes.GET_LIBRARY.equals(type) || MessageTypes.PLAY.equals(type)
+                || MessageTypes.PAUSE.equals(type) || MessageTypes.TOGGLE_PLAYBACK.equals(type)
+                || MessageTypes.NEXT.equals(type) || MessageTypes.PREVIOUS.equals(type)
+                || MessageTypes.SEEK.equals(type) || MessageTypes.SET_VOLUME.equals(type);
+    }
+
+    private Message music(Message req) throws ProtocolException {
+        String type = req.getType();
+        JsonObject in = req.getPayload();
+        MusicEngine m = host.music();
+
+        if (MessageTypes.GET_LIBRARY.equals(type)) {
+            return Message.success(req, m.library(LibraryQuery.fromPayload(in)));
+        }
+        if (MessageTypes.PLAY.equals(type)) {
+            Long trackId = null;
+            JsonElement t = in.get("track_id");
+            if (t != null && !t.isJsonNull()) {
+                trackId = JsonFields.asLong(t);
+                if (trackId == null || trackId.longValue() < 0) {
+                    throw new ProtocolException(ErrorCodes.INVALID_FIELD, "track_id debe ser un entero >= 0");
+                }
+            }
+            Integer snapshot = null;
+            JsonElement sn = in.get("snapshot");
+            if (sn != null && !sn.isJsonNull()) {
+                snapshot = JsonFields.asInteger(sn);
+                if (snapshot == null) {
+                    throw new ProtocolException(ErrorCodes.INVALID_FIELD, "snapshot debe ser un entero");
+                }
+            }
+            m.play(trackId, snapshot);
+            return Message.success(req, new JsonObject());
+        }
+        if (MessageTypes.PAUSE.equals(type)) {
+            m.pause();
+            return Message.success(req, new JsonObject());
+        }
+        if (MessageTypes.TOGGLE_PLAYBACK.equals(type)) {
+            m.togglePlayback();
+            return Message.success(req, new JsonObject());
+        }
+        if (MessageTypes.NEXT.equals(type)) {
+            m.next();
+            return Message.success(req, new JsonObject());
+        }
+        if (MessageTypes.PREVIOUS.equals(type)) {
+            m.previous();
+            return Message.success(req, new JsonObject());
+        }
+        if (MessageTypes.SEEK.equals(type)) {
+            int pos = requireNonNegativeInt(in, "position_ms");
+            JsonObject p = new JsonObject();
+            p.addProperty("position_ms", Integer.valueOf(m.seek(pos)));
+            return Message.success(req, p);
+        }
+        // SET_VOLUME
+        int level = requireNonNegativeInt(in, "level");
+        return Message.success(req, m.setVolume(level));
+    }
+
+    private static int requireNonNegativeInt(JsonObject in, String field) throws ProtocolException {
+        JsonElement e = in.get(field);
+        if (e == null || e.isJsonNull()) {
+            throw new ProtocolException(ErrorCodes.MISSING_FIELD, "Falta " + field);
+        }
+        Integer v = JsonFields.asInteger(e);
+        if (v == null || v.intValue() < 0) {
+            throw new ProtocolException(ErrorCodes.INVALID_FIELD, field + " debe ser un entero >= 0");
+        }
+        return v.intValue();
     }
 
     private static String stringOrNull(JsonElement e) {

@@ -7,8 +7,11 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
@@ -18,6 +21,7 @@ import com.zabletmist.musicbridge.protocol.AuthPolicy;
 import com.zabletmist.musicbridge.protocol.ErrorCodes;
 import com.zabletmist.musicbridge.protocol.Message;
 import com.zabletmist.musicbridge.protocol.MessageStreams;
+import com.zabletmist.musicbridge.protocol.MusicEngine;
 import com.zabletmist.musicbridge.protocol.ProtocolConstants;
 import com.zabletmist.musicbridge.protocol.ProtocolException;
 import com.zabletmist.musicbridge.protocol.ReceiverSession;
@@ -49,11 +53,20 @@ public class ReceiverService extends Service {
     private ScheduledExecutorService watchdog;
     private final AtomicInteger activeSessions = new AtomicInteger(0);
     private AuthPolicy auth;
+    private PlayerEngine engine;
 
     @Override
     public void onCreate() {
         super.onCreate();
         auth = ReceiverApp.auth(this);
+        engine = new PlayerEngine(this);
+        engine.setListener(new PlayerEngine.Listener() {
+            @Override
+            public void onChanged() {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                nm.notify(1, buildNotification());
+            }
+        });
         watchdog = Executors.newSingleThreadScheduledExecutor();
         // Wake lock parcial: el Galaxy no tiene pantalla utilizable y no se puede "despertar" tocándolo.
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -92,6 +105,8 @@ public class ReceiverService extends Service {
         stopping = true;
         closeQuietly(serverSocket);
         watchdog.shutdownNow();
+        engine.setListener(null);
+        engine.release();
         if (wakeLock != null && wakeLock.isHeld()) {
             wakeLock.release();
         }
@@ -107,9 +122,12 @@ public class ReceiverService extends Service {
     private Notification buildNotification() {
         PendingIntent pi = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT);
+        String title = engine == null ? null : engine.nowTitle();
+        String text = title == null ? "Receptor Bluetooth activo"
+                : (engine.isPlayingNow() ? "Reproduciendo: " : "En pausa: ") + title;
         return new Notification.Builder(this)
                 .setContentTitle("MusicBridge")
-                .setContentText("Receptor Bluetooth activo")
+                .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
                 .setContentIntent(pi)
                 .build();
@@ -264,11 +282,35 @@ public class ReceiverService extends Service {
         @Override
         public JsonObject status() {
             JsonObject p = new JsonObject();
-            p.addProperty("playing", Boolean.FALSE);   // el motor musical llega en la Etapa 3
             p.addProperty("service_wakelock", Boolean.valueOf(wakeLock != null && wakeLock.isHeld()));
             p.addProperty("active_sessions", Integer.valueOf(activeSessions.get()));
+            addBattery(p);
             return p;
         }
+
+        @Override
+        public MusicEngine music() {
+            return engine;
+        }
+    }
+
+    /** Batería del Galaxy: porcentaje (0-100, o -1 si no se pudo leer) y si está cargando. */
+    private void addBattery(JsonObject p) {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int percent = -1;
+        boolean charging = false;
+        if (b != null) {
+            int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            if (level >= 0 && scale > 0) {
+                percent = (int) ((level * 100L) / scale);
+            }
+            int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+        }
+        p.addProperty("battery_percent", Integer.valueOf(percent));
+        p.addProperty("battery_charging", Boolean.valueOf(charging));
     }
 
     /** Solo los últimos 3 bytes de la MAC en el registro. */

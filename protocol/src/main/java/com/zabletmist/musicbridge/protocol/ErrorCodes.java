@@ -24,6 +24,13 @@ public final class ErrorCodes {
     /** Tipo conocido del protocolo, pero esta versión de la app aún no lo implementa. */
     public static final String NOT_IMPLEMENTED = "NOT_IMPLEMENTED";
 
+    // Errores del motor musical (Etapa 3).
+    public static final String NO_TRACKS = "NO_TRACKS";                 // la biblioteca está vacía
+    public static final String TRACK_NOT_FOUND = "TRACK_NOT_FOUND";     // track_id inexistente
+    public static final String STALE_LIBRARY = "STALE_LIBRARY";         // el snapshot ya no coincide
+    public static final String NOTHING_LOADED = "NOTHING_LOADED";       // SEEK sin pista cargada
+    public static final String PLAYBACK_ERROR = "PLAYBACK_ERROR";       // el reproductor falló
+
     /** true si el código indica que el flujo quedó desincronizado y hay que cerrar la sesión. */
     public static boolean isFramingError(String code) {
         return END_OF_STREAM.equals(code) || TRUNCATED.equals(code) || INVALID_LENGTH.equals(code)

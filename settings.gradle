@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = 'MusicBridge'
-include ':protocol', ':receiver', ':controller', ':probe-server', ':probe-client'
+include ':protocol', ':receiver', ':controller', ':probe-server', ':probe-client', ':probe-controller'

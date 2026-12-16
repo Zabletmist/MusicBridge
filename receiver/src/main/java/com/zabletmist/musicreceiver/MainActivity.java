@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         StringBuilder sb = new StringBuilder();
-        sb.append("MusicBridge Receptor 0.1.0 (etapa 2)\n");
+        sb.append("MusicBridge Receptor 0.1.0 (etapa 3)\n");
         if (auth.isEnrolled()) {
             sb.append("Dispositivo autorizado: sí\n");
         } else {

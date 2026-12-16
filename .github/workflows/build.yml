@@ -44,7 +44,7 @@ jobs:
         run: >
           gradle
           :receiver:assembleDebug :controller:assembleDebug
-          :probe-server:assembleDebug :probe-client:assembleDebug
+          :probe-server:assembleDebug :probe-client:assembleDebug :probe-controller:assembleDebug
           --stacktrace
 
       - name: Mostrar huella de firma de A y B
@@ -78,6 +78,12 @@ jobs:
         with:
           name: probe-client-debug
           path: probe-client/build/outputs/apk/debug/*.apk
+
+      - name: Publicar sonda de control con AUTH (Moto G7 Play)
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-controller-debug
+          path: probe-controller/build/outputs/apk/debug/*.apk
 
       - name: Publicar informe de pruebas
         if: always()
